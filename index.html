@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>NutriScan A70</title>
+    <style>
+        :root {
+            --bg: #121212;
+            --surface: #1E1E1E;
+            --primary: #BB86FC;
+            --secondary: #03DAC6;
+            --alert: #CF6679;
+            --text: #E0E0E0;
+            --subtext: #A0A0A0;
+            --safe-area-bottom: env(safe-area-inset-bottom);
+        }
+
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        
+        body {
+            font-family: 'Segoe UI', Roboto, Helvetica, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 0;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden; /* Prevent body scroll, handle in views */
+        }
+
+        /* --- UTILITY CLASSES --- */
+        .hidden { display: none !important; }
+        .flex-row { display: flex; justify-content: space-between; align-items: center; }
+        .text-center { text-align: center; }
+        .text-small { font-size: 0.85rem; color: var(--subtext); }
+
+        /* --- LAYOUT --- */
+        main {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+            padding-bottom: 100px; /* Space for bottom nav */
+        }
+
+        /* --- HEADER --- */
+        header {
+            padding: 20px;
+            background: var(--surface);
+            border-bottom: 1px solid #333;
+        }
+        h1 { margin: 0; font-size: 1.5rem; letter-spacing: 1px; }
+
+        /* --- CARDS & PROGRESS --- */
+        .card {
+            background: var(--surface);
+            border-radius: 12px;
+            padding: 15px;
+            margin-bottom: 15px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+
+        .macro-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        .progress-container {
+            margin-top: 5px;
+            background: #333;
+            height: 8px;
+            border-radius: 4px;
+            overflow: hidden;
+        }
+
+        .progress-bar {
+            height: 100%;
+            background: var(--primary);
+            width: 0%;
+            transition: width 0.3s ease;
+        }
+        
+        .bar-water { background: #2196F3; }
+        .bar-fat { background: #FFC107; }
+        .bar-carb { background: #4CAF50; }
+        .bar-prot { background: var(--alert); }
+
+        /* --- INPUTS --- */
+        input, select {
+            width: 100%;
+            padding: 12px;
+            margin: 8px 0;
+            background: #2C2C2C;
+            border: 1px solid #444;
+            color: white;
+            border-radius: 8px;
+            font-size: 1rem;
+        }
+        
+        input:focus { outline: 2px solid var(--primary); border-color: transparent; }
+
+        button {
+            width: 100%;
+            padding: 14px;
+            border: none;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-weight: bold;
+            cursor: pointer;
+            margin-top: 10px;
+            transition: transform 0.1s;
+        }
+        
+        button:active { transform: scale(0.98); }
+        .btn-primary { background: var(--primary); color: #000; }
+        .btn-outline { background: transparent; border: 1px solid var(--primary); color: var(--primary); }
+
+        /* --- BOTTOM NAV --- */
+        nav {
+            position: fixed;
+            bottom: 0;
+            width: 100%;
+            background: var(--surface);
+            border-top: 1px solid #333;
+            display: flex;
+            justify-content: space-around;
+            padding: 10px 0 calc(10px + var(--safe-area-bottom)) 0;
+            z-index: 100;
+        }
+
+        .nav-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-size: 0.75rem;
+            color: var(--subtext);
+            background: none;
+            border: none;
+            padding: 0;
+            margin: 0;
+            width: auto;
+        }
+
+        .nav-item.active { color: var(--primary); }
+        .nav-icon { font-size: 1.5rem; margin-bottom: 4px; }
+
+        /* --- SCANNER VIEW --- */
+        #camera-feed {
+            width: 100%;
+            height: 200px;
+            background: #000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 12px;
+            border: 2px dashed var(--subtext);
+            margin-bottom: 15px;
+            position: relative;
+        }
+        .scan-line {
+            width: 100%;
+            height: 2px;
+            background: red;
+            position: absolute;
+            animation: scan 2s infinite;
+        }
+        @keyframes scan { 0% {top: 10%;} 50% {top: 90%;} 100% {top: 10%;} }
+
+    </style>
+</head>
+<body>
+
+    <header class="flex-row">
+        <h1 id="page-title">Dashboard</h1>
+        <div id="date-display" class="text-small"></div>
+    </header>
+
+    <main id="main-container">
+        
+        <div id="view-dashboard">
+            <div class="card">
+                <div class="flex-row">
+                    <span>Calories</span>
+                    <span id="cal-val">0 / 2000</span>
+                </div>
+                <div class="progress-container">
+                    <div class="progress-bar" id="cal-bar"></div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="flex-row">
+                    <span>Water (L)</span>
+                    <span>
+                        <span id="water-val">0</span> / <span id="water-target">3.0</span>
+                    </span>
+                </div>
+                <div class="progress-container">
+                    <div class="progress-bar bar-water" id="water-bar"></div>
+                </div>
+                <div class="flex-row" style="margin-top:10px;">
+                    <button class="btn-outline" style="width:48%" onclick="addWater(0.25)">+250ml</button>
+                    <button class="btn-outline" style="width:48%" onclick="addWater(0.5)">+500ml</button>
+                </div>
+            </div>
+
+            <div class="macro-grid">
+                <div class="card">
+                    <div class="text-small">Protein</div>
+                    <div id="prot-val" style="font-size:1.2rem; font-weight:bold;">0g</div>
+                    <div class="progress-container"><div class="progress-bar bar-prot" id="prot-bar"></div></div>
+                </div>
+                <div class="card">
+                    <div class="text-small">Carbs</div>
+                    <div id="carb-val" style="font-size:1.2rem; font-weight:bold;">0g</div>
+                    <div class="progress-container"><div class="progress-bar bar-carb" id="carb-bar"></div></div>
+                </div>
+                <div class="card">
+                    <div class="text-small">Fats</div>
+                    <div id="fat-val" style="font-size:1.2rem; font-weight:bold;">0g</div>
+                    <div class="progress-container"><div class="progress-bar bar-fat" id="fat-bar"></div></div>
+                </div>
+                <div class="card">
+                    <div class="text-small">Fibre</div>
+                    <div id="fib-val" style="font-size:1.2rem; font-weight:bold;">0g</div>
+                    <div class="progress-container"><div class="progress-bar" id="fib-bar" style="background:#fff;"></div></div>
+                </div>
+            </div>
+
+            <div class="card">
+                <h3>Micronutrients</h3>
+                <div id="micro-list" class="text-small" style="line-height: 1.6;">
+                    </div>
+            </div>
+        </div>
+
+        <div id="view-add" class="hidden">
+            <div id="camera-feed">
+                <div class="scan-text">Scanner Active</div>
+                <div class="scan-line"></div>
+            </div>
+            <p class="text-center text-small">Scan barcode or enter details manually</p>
+            
+            <form id="food-form">
+                <input type="text" id="input-name" placeholder="Food Name (e.g. Banana)" required>
+                
+                <div class="macro-grid">
+                    <input type="number" id="input-cal" placeholder="Cals" required>
+                    <input type="number" id="input-prot" placeholder="Protein (g)">
+                    <input type="number" id="input-carb" placeholder="Carbs (g)">
+                    <input type="number" id="input-fat" placeholder="Fat (g)">
+                </div>
+
+                <details style="margin-top:10px; background:#222; padding:10px; border-radius:8px;">
+                    <summary style="cursor:pointer; color:var(--secondary);">Add Micros & Fibre</summary>
+                    <input type="number" id="input-fib" placeholder="Fibre (g)">
+                    <input type="number" id="input-mag" placeholder="Magnesium (mg)">
+                    <input type="number" id="input-sug" placeholder="Sugar (g)">
+                    <input type="number" id="input-sod" placeholder="Sodium (mg)">
+                    <input type="number" id="input-pot" placeholder="Potassium (mg)">
+                    <input type="number" id="input-iro" placeholder="Iron (mg)">
+                    <input type="number" id="input-vit" placeholder="Vitamins (% DV)">
+                </details>
+
+                <button type="submit" class="btn-primary">Log Food</button>
+            </form>
+        </div>
+
+        <div id="view-profile" class="hidden">
+            <div class="card">
+                <h3>Your Stats</h3>
+                <label class="text-small">Gender</label>
+                <select id="user-gender">
+                    <option value="male">Male</option>
+                    <option value="female">Female</option>
+                </select>
+                
+                <label class="text-small">Age</label>
+                <input type="number" id="user-age" placeholder="Age">
+
+                <label class="text-small">Weight (kg)</label>
+                <input type="number" id="user-weight" placeholder="kg">
+
+                <label class="text-small">Height (cm)</label>
+                <input type="number" id="user-height" placeholder="cm">
+
+                <label class="text-small">Activity Level</label>
+                <select id="user-activity">
+                    <option value="1.2">Sedentary (Office job)</option>
+                    <option value="1.375">Light Exercise (1-2 days)</option>
+                    <option value="1.55">Moderate (3-5 days)</option>
+                    <option value="1.725">Heavy (6-7 days)</option>
+                </select>
+
+                <button onclick="calculateTargets()" class="btn-primary">Update Targets</button>
+            </div>
+            
+            <div class="card">
+                <h3>Calculated Daily Limits</h3>
+                <div id="profile-targets" class="text-small">
+                    </div>
+            </div>
+            
+            <button onclick="resetData()" class="btn-outline" style="border-color: var(--alert); color: var(--alert);">Reset All Data</button>
+        </div>
+
+    </main>
+
+    <nav>
+        <button class="nav-item active" onclick="switchView('dashboard', this)">
+            <div class="nav-icon">📊</div>
+            Dashboard
+        </button>
+        <button class="nav-item" onclick="switchView('add', this)">
+            <div class="nav-icon">📷</div>
+            Scan / Add
+        </button>
+        <button class="nav-item" onclick="switchView('profile', this)">
+            <div class="nav-icon">👤</div>
+            Profile
+        </button>
+    </nav>
+
+    <script>
+        // --- DATA STRUCTURES ---
+        const defaultTargets = {
+            calories: 2000,
+            protein: 150,
+            carbs: 200,
+            fats: 65,
+            fibre: 30,
+            water: 3000, // ml
+            magnesium: 400, // mg
+            sugar: 36, // g (upper limit)
+            sodium: 2300, // mg (upper limit)
+            potassium: 3500, // mg
+            iron: 18, // mg
+            vitamins: 100 // % placeholder
+        };
+
+        let currentDay = {
+            calories: 0,
+            protein: 0,
+            carbs: 0,
+            fats: 0,
+            fibre: 0,
+            water: 0,
+            magnesium: 0,
+            sugar: 0,
+            sodium: 0,
+            potassium: 0,
+            iron: 0,
+            vitamins: 0
+        };
+
+        let userProfile = {
+            gender: 'male',
+            age: 25,
+            weight: 75,
+            height: 180,
+            activity: 1.2
+        };
+
+        // --- INIT ---
+        window.onload = function() {
+            loadData();
+            document.getElementById('date-display').innerText = new Date().toLocaleDateString();
+            renderDashboard();
+            renderProfile();
+        };
+
+        // --- CORE LOGIC ---
+        function calculateTargets() {
+            // Save inputs
+            userProfile.gender = document.getElementById('user-gender').value;
+            userProfile.age = parseInt(document.getElementById('user-age').value) || 25;
+            userProfile.weight = parseFloat(document.getElementById('user-weight').value) || 75;
+            userProfile.height = parseFloat(document.getElementById('user-height').value) || 180;
+            userProfile.activity = parseFloat(document.getElementById('user-activity').value) || 1.2;
+
+            // Mifflin-St Jeor Equation
+            let bmr = (10 * userProfile.weight) + (6.25 * userProfile.height) - (5 * userProfile.age);
+            bmr += (userProfile.gender === 'male') ? 5 : -161;
+
+            const tdee = Math.round(bmr * userProfile.activity);
+
+            // Set targets based on TDEE
+            defaultTargets.calories = tdee;
+            defaultTargets.protein = Math.round(userProfile.weight * 2); // 2g per kg
+            defaultTargets.fats = Math.round((tdee * 0.25) / 9); // 25% of cals from fat
+            defaultTargets.carbs = Math.round((tdee - (defaultTargets.protein*4) - (defaultTargets.fats*9)) / 4); // Remainder
+            
+            saveData();
+            renderProfile();
+            renderDashboard();
+            alert(`Targets updated! Daily Calories: ${tdee}`);
+        }
+
+        function addWater(liters) {
+            currentDay.water += (liters * 1000);
+            saveData();
+            renderDashboard();
+        }
+
+        document.getElementById('food-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            
+            // Gather data
+            currentDay.calories += parseInt(document.getElementById('input-cal').value) || 0;
+            currentDay.protein += parseInt(document.getElementById('input-prot').value) || 0;
+            currentDay.carbs += parseInt(document.getElementById('input-carb').value) || 0;
+            currentDay.fats += parseInt(document.getElementById('input-fat').value) || 0;
+            currentDay.fibre += parseInt(document.getElementById('input-fib').value) || 0;
+            
+            // Micros
+            currentDay.magnesium += parseInt(document.getElementById('input-mag').value) || 0;
+            currentDay.sugar += parseInt(document.getElementById('input-sug').value) || 0;
+            currentDay.sodium += parseInt(document.getElementById('input-sod').value) || 0;
+            currentDay.potassium += parseInt(document.getElementById('input-pot').value) || 0;
+            currentDay.iron += parseInt(document.getElementById('input-iro').value) || 0;
+            currentDay.vitamins += parseInt(document.getElementById('input-vit').value) || 0;
+
+            saveData();
+            e.target.reset();
+            switchView('dashboard', document.querySelectorAll('.nav-item')[0]);
+        });
+
+        // --- RENDERING ---
+        function renderDashboard() {
+            // Calories
+            const calPerc = Math.min((currentDay.calories / defaultTargets.calories) * 100, 100);
+            document.getElementById('cal-val').innerText = `${currentDay.calories} / ${defaultTargets.calories}`;
+            document.getElementById('cal-bar').style.width = `${calPerc}%`;
+
+            // Water
+            const waterL = (currentDay.water / 1000).toFixed(2);
+            const waterTargetL = (defaultTargets.water / 1000).toFixed(1);
+            const waterPerc = Math.min((currentDay.water / defaultTargets.water) * 100, 100);
+            document.getElementById('water-val').innerText = waterL;
+            document.getElementById('water-target').innerText = waterTargetL;
+            document.getElementById('water-bar').style.width = `${waterPerc}%`;
+
+            // Macros
+            updateMacro('prot', currentDay.protein, defaultTargets.protein);
+            updateMacro('carb', currentDay.carbs, defaultTargets.carbs);
+            updateMacro('fat', currentDay.fats, defaultTargets.fats);
+            updateMacro('fib', currentDay.fibre, defaultTargets.fibre);
+
+            // Micros List
+            const micros = [
+                {k:'Magnesium', v: currentDay.magnesium, t: defaultTargets.magnesium, u: 'mg'},
+                {k:'Sugar', v: currentDay.sugar, t: defaultTargets.sugar, u: 'g', limit: true},
+                {k:'Sodium', v: currentDay.sodium, t: defaultTargets.sodium, u: 'mg', limit: true},
+                {k:'Potassium', v: currentDay.potassium, t: defaultTargets.potassium, u: 'mg'},
+                {k:'Iron', v: currentDay.iron, t: defaultTargets.iron, u: 'mg'},
+                {k:'Vitamins', v: currentDay.vitamins, t: defaultTargets.vitamins, u: '%'},
+            ];
+
+            let microHtml = '';
+            micros.forEach(m => {
+                const color = (m.limit && m.v > m.t) ? 'var(--alert)' : 'var(--text)';
+                microHtml += `<div class="flex-row" style="color:${color}">
+                    <span>${m.k}</span>
+                    <span>${m.v} / ${m.t} ${m.u}</span>
+                </div>`;
+            });
+            document.getElementById('micro-list').innerHTML = microHtml;
+        }
+
+        function updateMacro(id, val, target) {
+            const perc = Math.min((val / target) * 100, 100);
+            document.getElementById(`${id}-val`).innerText = `${val}g`;
+            document.getElementById(`${id}-bar`).style.width = `${perc}%`;
+        }
+
+        function renderProfile() {
+            // Fill inputs
+            document.getElementById('user-gender').value = userProfile.gender;
+            document.getElementById('user-age').value = userProfile.age;
+            document.getElementById('user-weight').value = userProfile.weight;
+            document.getElementById('user-height').value = userProfile.height;
+            document.getElementById('user-activity').value = userProfile.activity;
+
+            // Show targets
+            let html = `
+                <div class="flex-row"><span>Calories:</span> <span>${defaultTargets.calories}</span></div>
+                <div class="flex-row"><span>Protein:</span> <span>${defaultTargets.protein}g</span></div>
+                <div class="flex-row"><span>Carbs:</span> <span>${defaultTargets.carbs}g</span></div>
+                <div class="flex-row"><span>Fats:</span> <span>${defaultTargets.fats}g</span></div>
+                <div class="flex-row"><span>Water:</span> <span>${defaultTargets.water/1000}L</span></div>
+            `;
+            document.getElementById('profile-targets').innerHTML = html;
+        }
+
+        // --- UTILS ---
+        function switchView(viewName, navEl) {
+            document.querySelectorAll('main > div').forEach(el => el.classList.add('hidden'));
+            document.getElementById(`view-${viewName}`).classList.remove('hidden');
+            
+            document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+            navEl.classList.add('active');
+
+            document.getElementById('page-title').innerText = viewName.charAt(0).toUpperCase() + viewName.slice(1);
+        }
+
+        function saveData() {
+            localStorage.setItem('nutri_user', JSON.stringify(userProfile));
+            localStorage.setItem('nutri_targets', JSON.stringify(defaultTargets));
+            localStorage.setItem('nutri_day', JSON.stringify(currentDay));
+            localStorage.setItem('nutri_date', new Date().toDateString());
+        }
+
+        function loadData() {
+            if(localStorage.getItem('nutri_user')) userProfile = JSON.parse(localStorage.getItem('nutri_user'));
+            if(localStorage.getItem('nutri_targets')) defaultTargets = JSON.parse(localStorage.getItem('nutri_targets'));
+            
+            // Reset day if date changed
+            const savedDate = localStorage.getItem('nutri_date');
+            const today = new Date().toDateString();
+            
+            if (savedDate === today && localStorage.getItem('nutri_day')) {
+                currentDay = JSON.parse(localStorage.getItem('nutri_day'));
+            } else {
+                // New day, reset values
+                localStorage.setItem('nutri_date', today);
+            }
+        }
+
+        function resetData() {
+            if(confirm("Delete all data?")) {
+                localStorage.clear();
+                location.reload();
+            }
+        }
+    </script>
+</body>
+</html>
